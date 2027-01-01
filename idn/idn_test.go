@@ -21,6 +21,7 @@ func TestParseHost(t *testing.T) {
 		{"xn--3xa.example", "xn--3xa.example", nil},             // final sigma, distinct from sigma
 		{"xn--4xa.example", "xn--4xa.example", nil},             // sigma
 		{"r3---sn-apo3qvuoxuxbt-j5pe.xn--bcher-kva", "r3---sn-apo3qvuoxuxbt-j5pe.xn--bcher-kva", nil},
+		{"xn--n3h.example", "xn--n3h.example", nil}, // snowman: documented as accepted
 
 		{"bücher.example", "", dnsname.ErrNotASCII},
 		{"xn--a_b.example", "", dnsname.ErrCharacter},

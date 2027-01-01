@@ -100,6 +100,10 @@ type ServiceName struct {
 
 // ParseService splits the name of an SRV record. RFC 2782 allows any protocol,
 // so a caller that supports only some of them checks Proto.
+//
+// The host follows the rules of ParseHost: a name with an underscore after the
+// protocol, such as _ldap._tcp.dc._msdcs.example.com, is refused, and xn--
+// labels are not decoded. Pass Host to idn.ParseHost to check them.
 func ParseService(name string) (ServiceName, error) {
 	service, rest, _ := strings.Cut(name, ".")
 	proto, host, _ := strings.Cut(rest, ".")
