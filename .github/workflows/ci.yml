@@ -1,0 +1,111 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # An advisory does not wait for a push.
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLEETTOOLS: v0.268.1
+
+# No macOS or Windows lane: the package only handles strings, with no file,
+# socket or system call, so those lanes could not fail where Linux passes.
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - run: go version
+      - name: gofmt
+        run: |
+          gofmt -l . > "$RUNNER_TEMP/gofmt.txt"
+          cat "$RUNNER_TEMP/gofmt.txt"
+          test ! -s "$RUNNER_TEMP/gofmt.txt"
+      - run: go mod tidy -diff
+      - run: go vet ./...
+      - run: go test -race -count=1 -coverpkg=./... -coverprofile=cover.out ./...
+      - name: every block is covered
+        run: |
+          go install "github.com/go-fleettools/fleettools/cmd/covblocks@$FLEETTOOLS"
+          "$(go env GOPATH)/bin/covblocks" cover.out
+
+  fuzz:
+    name: fuzz ${{ matrix.target }} (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: FuzzParseHost, package: . }
+          - { target: FuzzParseService, package: . }
+          - { target: FuzzParseHost, package: ./idn }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - run: go test -run='^$' -fuzz='^${{ matrix.target }}$' -fuzztime=30s ${{ matrix.package }}
+
+  vuln:
+    name: govulncheck, judged by vulngate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - name: govulncheck, judged by vulngate
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          go install "github.com/go-fleettools/fleettools/cmd/vulngate@$FLEETTOOLS"
+          # The status of govulncheck is not the verdict: vulngate reads the
+          # report, and refuses one that is incomplete.
+          "$(go env GOPATH)/bin/govulncheck" -format json ./... > "$RUNNER_TEMP/vuln.json" || true
+          "$(go env GOPATH)/bin/vulngate" --go "$(go env GOVERSION)" "$RUNNER_TEMP/vuln.json"
+
+  arch-native:
+    name: arch arm64
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - run: go test -count=1 ./...
+
+  arch-qemu:
+    name: arch ${{ matrix.goarch }} (qemu)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goarch: riscv64, qemu: qemu-riscv64 }
+          - { goarch: loong64, qemu: qemu-loongarch64 }
+          - { goarch: ppc64le, qemu: qemu-ppc64le }
+          - { goarch: s390x, qemu: qemu-s390x }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - name: install the qemu user-mode emulators
+        timeout-minutes: 10
+        run: sudo apt-get update && sudo apt-get install -y qemu-user
+      # Fails the lane if the emulator is missing.
+      - run: ${{ matrix.qemu }} --version
+      - run: go test -count=1 -exec=${{ matrix.qemu }} ./...
+        env:
+          GOARCH: ${{ matrix.goarch }}
