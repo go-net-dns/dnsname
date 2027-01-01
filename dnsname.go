@@ -142,7 +142,7 @@ func checkLabel(l string) error {
 		return ErrEmptyLabel
 	case len(l) > MaxLabelLength:
 		return ErrLabelLength
-	case l[0] == '-' || l[len(l)-1] == '-':
+	case strings.HasPrefix(l, "-") || strings.HasSuffix(l, "-"):
 		return ErrHyphen
 	}
 	for i := 0; i < len(l); i++ {

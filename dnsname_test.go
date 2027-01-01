@@ -99,6 +99,15 @@ func TestIsLocalhost(t *testing.T) {
 	}
 }
 
+// Both labels need their underscore.
+func TestParseServiceUnderscores(t *testing.T) {
+	for _, in := range []string{"example.com", "https.tcp.example.com", "_https.tcp.example.com", "https._tcp.example.com"} {
+		if got, err := ParseService(in); got != (ServiceName{}) || !errors.Is(err, ErrNotService) {
+			t.Errorf("ParseService(%q) = %+v, %v; want %v", in, got, err, ErrNotService)
+		}
+	}
+}
+
 func TestParseService(t *testing.T) {
 	label62 := label63[1:]
 	for _, c := range []struct {
@@ -113,10 +122,7 @@ func TestParseService(t *testing.T) {
 		{"_a._b." + name253[6:], ServiceName{"a", "b", name253[6:]}, nil},
 
 		{"", ServiceName{}, ErrNotService},
-		{"example.com", ServiceName{}, ErrNotService},
 		{"_https", ServiceName{}, ErrNotService},
-		{"_https.tcp.example.com", ServiceName{}, ErrNotService},
-		{"https._tcp.example.com", ServiceName{}, ErrNotService},
 		{"_._tcp.example.com", ServiceName{}, ErrEmptyLabel},
 		{"_https._.example.com", ServiceName{}, ErrEmptyLabel},
 		{"__https._tcp.example.com", ServiceName{}, ErrCharacter},
